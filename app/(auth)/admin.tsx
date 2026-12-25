@@ -23,7 +23,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { AdminScreenLayout, useAdminAccent } from '@/components/AdminScreenLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import { getProfileRole, isOwnerRole } from '@/lib/adminSession';
-import { IRISH_COURSES, ENGLAND_COURSES, RACING_COURSES as COURSES } from '@/lib/racingCourses';
+import { formatCourseList, IRISH_COURSES, ENGLAND_COURSES, RACING_COURSES as COURSES } from '@/lib/racingCourses';
 
 /** RN Web's `Alert.alert` often does not show; use `window.alert` so admin actions give visible feedback. */
 function adminAlert(title: string, message?: string) {
@@ -202,7 +202,7 @@ export default function AdminScreen() {
   const [newName, setNewName] = useState('');
   const [newStartDate, setNewStartDate] = useState('');
   const [newEndDate, setNewEndDate] = useState('');
-  const [newCourse, setNewCourse] = useState('');
+  const [newCourses, setNewCourses] = useState<string[]>([]);
   const [coursePickerOpen, setCoursePickerOpen] = useState(false);
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
   const [courseRegionFilter, setCourseRegionFilter] = useState<CourseRegionFilter>('all');
@@ -434,9 +434,8 @@ export default function AdminScreen() {
       adminAlert('Error', 'Competitions for the following day can only be created before 8pm UK. Please set the start date to the day after tomorrow or try again tomorrow before 8pm UK.');
       return;
     }
-    const course = newCourse.trim();
-    if (!course) {
-      adminAlert('Error', 'Please select a course.');
+    if (newCourses.length === 0) {
+      adminAlert('Error', 'Please select at least one course.');
       return;
     }
     const code = newAccessCode.trim().toUpperCase().slice(0, 6) || null;
@@ -450,7 +449,7 @@ export default function AdminScreen() {
         p_selection_open_utc: '10:00',
         p_selection_close_minutes_before_first_race: 60,
         p_access_code: code,
-        p_courses: [course],
+        p_courses: newCourses,
       });
       if (error) throw error;
       const result = data as { success?: boolean; error?: string };
@@ -462,7 +461,7 @@ export default function AdminScreen() {
       setNewName('');
       setNewStartDate('');
       setNewEndDate('');
-      setNewCourse('');
+      setNewCourses([]);
       setNewAccessCode('');
       load();
     } catch (e: unknown) {
@@ -593,7 +592,7 @@ export default function AdminScreen() {
         <ScrollView style={styles.scroll} contentContainerStyle={styles.formContent}>
           <View style={styles.formPanel}>
             <Text style={styles.formPanelTitle}>Create competition</Text>
-            <Text style={styles.formPanelHint}>Festival dates and course; optional 6-character access code.</Text>
+            <Text style={styles.formPanelHint}>Festival dates and one or more courses; optional 6-character access code.</Text>
           <Text style={styles.formLabel}>Competition name</Text>
           <TextInput
             style={styles.input}
@@ -710,14 +709,14 @@ export default function AdminScreen() {
               </Pressable>
             </Modal>
           )}
-          <Text style={styles.formLabel}>Course (one venue)</Text>
+          <Text style={styles.formLabel}>Courses (one or more)</Text>
           <TouchableOpacity
             style={[styles.input, styles.coursePickerTrigger]}
             onPress={() => !createLoading && setCoursePickerOpen(true)}
             disabled={createLoading}
           >
-            <Text style={[styles.coursePickerTriggerText, !newCourse && { color: activeTheme.colors.textMuted }]}>
-              {newCourse || 'Select course'}
+            <Text style={[styles.coursePickerTriggerText, newCourses.length === 0 && { color: activeTheme.colors.textMuted }]}>
+              {formatCourseList(newCourses) || 'Select courses'}
             </Text>
             <Text style={styles.coursePickerChevron}>▼</Text>
           </TouchableOpacity>
@@ -730,7 +729,7 @@ export default function AdminScreen() {
             <Pressable style={styles.modalOverlay} onPress={() => setCoursePickerOpen(false)}>
               <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
                 <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Select course</Text>
+                  <Text style={styles.modalTitle}>Select courses{newCourses.length ? ` (${newCourses.length})` : ''}</Text>
                   <TouchableOpacity onPress={() => setCoursePickerOpen(false)}>
                     <Text style={styles.modalClose}>Done</Text>
                   </TouchableOpacity>
@@ -772,13 +771,14 @@ export default function AdminScreen() {
                   ListEmptyComponent={<Text style={styles.courseListEmpty}>No courses match</Text>}
                   renderItem={({ item }) => (
                     <TouchableOpacity
-                      style={[styles.courseItem, item === newCourse && styles.courseItemActive]}
-                      onPress={() => {
-                        setNewCourse(item);
-                        setCoursePickerOpen(false);
-                      }}
+                      style={[styles.courseItem, newCourses.includes(item) && styles.courseItemActive]}
+                      onPress={() =>
+                        setNewCourses((prev) =>
+                          prev.includes(item) ? prev.filter((c) => c !== item) : [...prev, item]
+                        )
+                      }
                     >
-                      <Text style={[styles.courseItemText, item === newCourse && styles.courseItemTextActive]}>{item}</Text>
+                      <Text style={[styles.courseItemText, newCourses.includes(item) && styles.courseItemTextActive]}>{newCourses.includes(item) ? `✓ ${item}` : item}</Text>
                     </TouchableOpacity>
                   )}
                 />

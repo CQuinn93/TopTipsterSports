@@ -25,7 +25,7 @@ import {
 import { getSelectionsBulk, clearSelectionsBulkCache, type SelectionsBulkData } from '@/lib/selectionsBulkCache';
 import { useTheme } from '@/contexts/ThemeContext';
 import { displayHorseName } from '@/lib/displayHorseName';
-import { displayRacingCourseName } from '@/lib/racingCourses';
+import { displayRacingCourseName, groupRacesByCourse } from '@/lib/racingCourses';
 import type { Race } from '@/types/races';
 import { formatDayDate, isSelectionClosed, isCompletedMoreThanOneDay, formatTimeUntilDeadline, getCompetitionDisplayStatus } from '@/lib/appUtils';
 import { getAvailableRacesForUser } from '@/lib/availableRacesCache';
@@ -208,7 +208,9 @@ export default function SelectionsScreen() {
 
   const currentRaceDay = raceDays[pickingDayIndex] ?? raceDays[0];
   const selectedDate = currentRaceDay?.race_date ?? null;
-  const currentRaces = currentRaceDay?.races ?? [];
+  // Races run meeting by meeting, so "Next race" finishes one card before starting the next.
+  const currentMeetings = groupRacesByCourse(currentRaceDay?.races ?? []);
+  const currentRaces = currentMeetings.flatMap((m) => m.races);
   const selectedRace = currentRaces[selectedRaceIndex] ?? currentRaces[0];
   const selectionsClosed = currentRaceDay ? isSelectionClosed(currentRaceDay.first_race_utc) : false;
 
@@ -388,14 +390,15 @@ export default function SelectionsScreen() {
 
   const groupedByDay = filteredList.reduce(
     (acc, item) => {
-      const key = `${item.competitionId}:${item.raceDate}`;
+      const dayKey = `${item.competitionId}:${item.raceDate}`;
+      const key = `${dayKey}:${item.meeting}`;
       if (!acc[key]) {
         acc[key] = {
           competitionId: item.competitionId,
           competitionName: item.competitionName,
           meeting: item.meeting,
           raceDate: item.raceDate,
-          dayNumber: dayNumbersByCompDate.get(key) ?? 1,
+          dayNumber: dayNumbersByCompDate.get(dayKey) ?? 1,
           items: [],
         };
       }
@@ -1292,7 +1295,7 @@ export default function SelectionsScreen() {
                   <Text style={styles.makePicksTabHint}>
                     Live: festival days with an open racecard. Complete: finished meetings — view only.
                   </Text>
-                  <Text style={styles.makePicksSectionSubtitle}>Select a meeting to make or view your selections</Text>
+                  <Text style={styles.makePicksSectionSubtitle}>Select a race day to make or view your selections</Text>
                   <View style={styles.raceCardsList}>
                     {showableRaces.map((item) => {
                       const closed = isSelectionClosed(item.firstRaceUtc);
@@ -1614,8 +1617,16 @@ export default function SelectionsScreen() {
                 {currentRaces.filter((r) => selections[r.id]).length} of {currentRaces.length} races picked
               </Text>
             </View>
+            {currentMeetings.map((meeting) => (
+            <View key={meeting.course}>
+            {currentMeetings.length > 1 && (
+              <Text style={styles.meetingSectionTitle}>
+                {meeting.course} · {meeting.races.filter((r) => selections[r.id]).length} of {meeting.races.length} picked
+              </Text>
+            )}
             <View style={styles.pickingRaceTabsRow}>
-            {currentRaces.map((race, idx) => {
+            {meeting.races.map((race) => {
+              const idx = currentRaces.indexOf(race);
               const hasSelection = !!selections[race.id];
               return (
                 <TouchableOpacity
@@ -1634,6 +1645,8 @@ export default function SelectionsScreen() {
               );
             })}
             </View>
+            </View>
+            ))}
 
             {selectedRace && (() => {
             const runners = selectedRace.runners ?? [];

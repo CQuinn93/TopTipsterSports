@@ -17,7 +17,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { displayHorseName } from '@/lib/displayHorseName';
 import { decimalToFractional } from '@/lib/oddsFormat';
 import { getLeaderboardBulkCache } from '@/lib/leaderboardBulkCache';
-import { fetchRaceDaysForCompetition } from '@/lib/raceDaysForCompetition';
+import { earliestFirstRaceByDate, fetchRaceDaysForCompetition } from '@/lib/raceDaysForCompetition';
 import { getCached, setCached } from '@/lib/selectionsCache';
 import type { Race } from '@/types/races';
 import { POINTS_PER_ODDS, POSITION_POINTS, placeLabel } from '@/lib/appUtils';
@@ -334,7 +334,7 @@ export default function ParticipantSelectionsScreen() {
             .select('race_date, locked_at')
             .eq('competition_id', competitionId)
             .eq('user_id', currentUserId);
-          const dateToFirstUtc = new Map((dayRows ?? []).map((d: { race_date: string; first_race_utc?: string | null }) => [d.race_date, d.first_race_utc]));
+          const dateToFirstUtc = earliestFirstRaceByDate(dayRows ?? []);
           const myLockedByDate = new Map((myRows ?? []).map((r: { race_date: string; locked_at: string | null }) => [r.race_date, r.locked_at]));
           const viewable: Record<string, boolean> = {};
           for (const d of days) {
@@ -421,7 +421,7 @@ export default function ParticipantSelectionsScreen() {
           .select('race_date, locked_at')
           .eq('competition_id', competitionId)
           .eq('user_id', currentUserId);
-        const dateToFirstUtc = new Map((dayRows ?? []).map((d: { race_date: string; first_race_utc?: string | null }) => [d.race_date, d.first_race_utc]));
+        const dateToFirstUtc = earliestFirstRaceByDate(dayRows ?? []);
         const myLockedByDate = new Map((myRows ?? []).map((r: { race_date: string; locked_at: string | null }) => [r.race_date, r.locked_at]));
         const viewable: Record<string, boolean> = {};
         for (const d of days as { race_date: string }[]) {
@@ -543,6 +543,7 @@ export default function ParticipantSelectionsScreen() {
           const isPlaceholder = !day.race_date;
           const races = (day.races ?? []) as Race[];
           const selections = day.race_date ? (selectionsByDate[day.race_date] ?? {}) : {};
+          const hasSeveralMeetings = new Set(races.map((r) => r.course)).size > 1;
           const dayPoints = races.reduce((sum, race) => {
             const pick = selections[race.id];
             if (!pick) return sum;
@@ -601,6 +602,7 @@ export default function ParticipantSelectionsScreen() {
                               {race.scheduledTimeUtc
                                 ? new Date(race.scheduledTimeUtc).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
                                 : ''}
+                              {hasSeveralMeetings && race.course ? ` · ${race.course}` : ''}
                             </Text>
                             <View style={[styles.pickRow, { marginTop: 0, paddingTop: 0 }]}>
                               <Text style={[styles.pickNumber, styles.columnHeader]}>no.</Text>

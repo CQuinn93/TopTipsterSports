@@ -114,9 +114,10 @@ export async function fetchResultsTemplateForUser(
       const key = `${compId}:${d.race_date}`;
       const userSelections = selectionsByCompDate.get(key) ?? {};
       const races = d.races ?? [];
-      const course = displayRacingCourseName(d.course) || 'Meeting';
+      const dayCourse = displayRacingCourseName(d.course) || 'Meeting';
 
       for (const race of races) {
+        const course = race.course ?? dayCourse;
         const userSelection = userSelections[race.id] ?? '';
 
         const { place1, place2, place3, place4 } = getPlaceNames(race);

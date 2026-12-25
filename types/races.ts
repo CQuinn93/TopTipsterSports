@@ -24,6 +24,8 @@ export interface Race {
   id: string;
   name: string;
   scheduledTimeUtc: string;
+  /** Meeting (racecourse) this race belongs to. A race day can span several meetings. */
+  course?: string;
   distance?: string;
   isHandicap?: boolean;
   runners: Runner[];

@@ -9,8 +9,8 @@ This document maps your intended entity model to the current Supabase schema.
 | **Users** | `auth.users` (Supabase) | User identity. |
 | **Competition_Users** | `competition_participants` | Bridge: one row per (user, competition). ✓ |
 | **Competitions** | `competitions` | ✓ |
-| **Courses** | `competition_courses.course` (text) | Course is a label per competition; no separate `courses` table. |
-| **Meetings** | Derived | A Meeting = (Competition, Course). Derived from `competition_courses`; a “meeting” is the pair (competition_id, course). Days for that meeting = `race_days` linked via `competition_race_days` where `race_days.course` matches. |
+| **Courses** | `competition_courses.course` (text) | One or more course labels per competition; no separate `courses` table. |
+| **Meetings** | Derived | A Meeting = (Competition, Course). Derived from `competition_courses`; a “meeting” is the pair (competition_id, course). Days for that meeting = `race_days` linked via `competition_race_days` where `race_days.course` matches. A competition can have several meetings on one date; `fetchRaceDaysForCompetition` merges them into one race day, with one deadline (1 hour before the earliest race). |
 | **Days** | `race_days` | One row per (course, race_date). Linked to competitions via `competition_race_days`. ✓ |
 | **Races** | `races` | Belongs to `race_days` (Day). ✓ |
 | **Horses** | `horses` | One row per runner in a race (`race_id`). Not a global horse entity; same horse in two races = two rows. |

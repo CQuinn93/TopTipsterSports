@@ -43,6 +43,7 @@ import { canCreateCompetitions } from '@/lib/adminSession';
 import { CreateCompetitionUpgradeCta } from '@/components/CreateCompetitionUpgradeCta';
 import {
   coursesForRegion,
+  formatCourseList,
   displayRacingCourseName,
   festivalEndDateFromStart,
   type RacingCourseRegion,
@@ -86,7 +87,7 @@ export default function HomeScreen() {
   const [isStaff, setIsStaff] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [createName, setCreateName] = useState('');
-  const [createCourse, setCreateCourse] = useState('');
+  const [createCourses, setCreateCourses] = useState<string[]>([]);
   const [createStartDate, setCreateStartDate] = useState('');
   const [createDays, setCreateDays] = useState(4);
   const [createAccessCode, setCreateAccessCode] = useState('');
@@ -416,8 +417,8 @@ export default function HomeScreen() {
       Alert.alert('Error', 'Please enter a competition name.');
       return;
     }
-    if (!createCourse.trim()) {
-      Alert.alert('Error', 'Please select a course.');
+    if (createCourses.length === 0) {
+      Alert.alert('Error', 'Please select at least one course.');
       return;
     }
     const start = createStartDate.trim();
@@ -438,7 +439,7 @@ export default function HomeScreen() {
         festivalStartDate: start,
         festivalEndDate: end,
         accessCode: code,
-        courses: [createCourse.trim()],
+        courses: createCourses,
       });
       if (!result.success) {
         Alert.alert('Error', result.error ?? 'Could not create competition');
@@ -447,11 +448,11 @@ export default function HomeScreen() {
       Alert.alert(
         'Created',
         code
-          ? `Competition created at ${createCourse}. Access code: ${code}`
-          : `Competition created at ${createCourse}.`
+          ? `Competition created at ${formatCourseList(createCourses)}. Access code: ${code}`
+          : `Competition created at ${formatCourseList(createCourses)}.`
       );
       setCreateName('');
-      setCreateCourse('');
+      setCreateCourses([]);
       setCreateStartDate('');
       setCreateDays(4);
       setCreateAccessCode('');
@@ -1328,7 +1329,7 @@ export default function HomeScreen() {
                               editable={!creating}
                             />
 
-                            <Text style={styles.createFieldLabel}>Course</Text>
+                            <Text style={styles.createFieldLabel}>Courses</Text>
                             <Pressable
                               style={styles.createSelect}
                               onPress={() => {
@@ -1337,19 +1338,25 @@ export default function HomeScreen() {
                               }}
                               disabled={creating}
                               accessibilityRole="button"
-                              accessibilityLabel="Select course"
+                              accessibilityLabel="Select courses"
                             >
                               <Text
                                 style={[
                                   styles.createSelectText,
-                                  !createCourse && styles.createSelectPlaceholder,
+                                  createCourses.length === 0 && styles.createSelectPlaceholder,
                                 ]}
-                                numberOfLines={1}
+                                numberOfLines={2}
                               >
-                                {createCourse || 'Select racecourse'}
+                                {formatCourseList(createCourses) || 'Select one or more racecourses'}
                               </Text>
                               <Ionicons name="chevron-down" size={16} color={theme.colors.textMuted} />
                             </Pressable>
+                            {createCourses.length > 1 ? (
+                              <Text style={styles.createHint}>
+                                Every meeting at these courses within the dates below is included.
+                                Picks close 1 hour before the first race of the day at any of them.
+                              </Text>
+                            ) : null}
 
                             <Text style={styles.createFieldLabel}>Festival start</Text>
                             {Platform.OS === 'web' ? (
@@ -1463,7 +1470,10 @@ export default function HomeScreen() {
                                   onPress={(e) => e.stopPropagation()}
                                 >
                                   <View style={styles.modalHeader}>
-                                    <Text style={styles.modalTitle}>Select course</Text>
+                                    <Text style={styles.modalTitle}>
+                                      Select courses
+                                      {createCourses.length ? ` (${createCourses.length})` : ''}
+                                    </Text>
                                     <Pressable onPress={() => setCoursePickerOpen(false)}>
                                       <Text style={styles.modalDone}>Done</Text>
                                     </Pressable>
@@ -1519,20 +1529,25 @@ export default function HomeScreen() {
                                       <Pressable
                                         style={[
                                           styles.courseItem,
-                                          item === createCourse && styles.courseItemActive,
+                                          createCourses.includes(item) && styles.courseItemActive,
                                         ]}
-                                        onPress={() => {
-                                          setCreateCourse(item);
-                                          setCoursePickerOpen(false);
-                                        }}
+                                        onPress={() =>
+                                          setCreateCourses((prev) =>
+                                            prev.includes(item)
+                                              ? prev.filter((c) => c !== item)
+                                              : [...prev, item]
+                                          )
+                                        }
+                                        accessibilityRole="checkbox"
+                                        accessibilityState={{ checked: createCourses.includes(item) }}
                                       >
                                         <Text
                                           style={[
                                             styles.courseItemText,
-                                            item === createCourse && styles.courseItemTextActive,
+                                            createCourses.includes(item) && styles.courseItemTextActive,
                                           ]}
                                         >
-                                          {item}
+                                          {createCourses.includes(item) ? `✓ ${item}` : item}
                                         </Text>
                                       </Pressable>
                                     )}

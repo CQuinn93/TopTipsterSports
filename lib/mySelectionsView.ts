@@ -94,7 +94,7 @@ export async function fetchMySelectionsView(
         const runner = race.runners?.find((r: { id: string }) => r.id === runnerId) as { jockey?: string } | undefined;
         const result = race.results?.[runnerId] as RaceResult | undefined;
         items.push({
-          meeting: course,
+          meeting: race.course ?? course,
           raceTimeUtc: race.scheduledTimeUtc,
           runnerName,
           jockey: runner?.jockey,
@@ -156,7 +156,7 @@ export function computeMySelectionsFromBulk(
         const runner = race.runners?.find((r: { id: string }) => r.id === runnerId) as { jockey?: string } | undefined;
         const result = race.results?.[runnerId] as RaceResult | undefined;
         items.push({
-          meeting: course,
+          meeting: race.course ?? course,
           raceTimeUtc: race.scheduledTimeUtc,
           runnerName,
           jockey: runner?.jockey,

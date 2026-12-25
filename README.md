@@ -32,7 +32,7 @@ The racing game is a classic tipster competition for race meetings (think festiv
 
 ### How it works
 
-1. **Join a meeting** with an access code from your organiser.
+1. **Join a competition** with an access code from your organiser. It can cover one race meeting or several.
 2. **Make one pick per race** before the deadline (a horse, or FAV where allowed).
 3. **Deadline** is typically **1 hour before the first race** of the day.
 4. **Lock in** when you’re happy — locking can reveal others’ selections once the rules allow.

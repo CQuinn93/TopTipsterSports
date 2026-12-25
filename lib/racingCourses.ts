@@ -103,6 +103,27 @@ export function racingCoursesMatch(a: string, b: string): boolean {
   return left === right || left.includes(right) || right.includes(left);
 }
 
+/** "Ascot", "Ascot & Cork", "Ascot, Cork & Naas". */
+export function formatCourseList(courses: string[]): string {
+  const names = [...new Set(courses.map((c) => displayRacingCourseName(c)).filter(Boolean))];
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
+/** Group a race day's races by meeting: meetings by first race time, races by time. */
+export function groupRacesByCourse<T extends { course?: string; scheduledTimeUtc: string }>(
+  races: T[]
+): { course: string; races: T[] }[] {
+  const byCourse = new Map<string, T[]>();
+  for (const race of [...races].sort((a, b) => a.scheduledTimeUtc.localeCompare(b.scheduledTimeUtc))) {
+    const course = race.course ?? '';
+    const list = byCourse.get(course);
+    if (list) list.push(race);
+    else byCourse.set(course, [race]);
+  }
+  return [...byCourse].map(([course, list]) => ({ course, races: list }));
+}
+
 export function coursesForRegion(region: RacingCourseRegion): string[] {
   if (region === 'ireland') return IRISH_COURSES;
   if (region === 'england') return ENGLAND_COURSES;
