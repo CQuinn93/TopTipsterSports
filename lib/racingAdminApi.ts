@@ -80,6 +80,41 @@ export async function racingCreateCompetition(params: {
   };
 }
 
+export async function racingGetCompetitionCourses(competitionId: string): Promise<string[]> {
+  const { data, error } = await db
+    .from('competition_courses')
+    .select('course')
+    .eq('competition_id', competitionId)
+    .order('course');
+  if (error) throw error;
+  return ((data ?? []) as { course: string }[]).map((r) => r.course);
+}
+
+export async function racingSetCompetitionCourses(
+  competitionId: string,
+  courses: string[]
+): Promise<{ success: boolean; error?: string; course?: string }> {
+  const { data, error } = await db.rpc('racing_set_competition_courses', {
+    p_competition_id: competitionId,
+    p_courses: courses,
+  });
+  if (error) throw error;
+  return (data ?? { success: false }) as { success: boolean; error?: string; course?: string };
+}
+
+export function racingCoursesErrorMessage(error?: string, course?: string): string {
+  switch (error) {
+    case 'meeting_started':
+      return `${course ?? 'That meeting'} can’t be removed because picks have already closed for one of its days.`;
+    case 'course_required':
+      return 'Choose at least one course.';
+    case 'unauthorized':
+      return 'Only the organiser can change the meetings.';
+    default:
+      return error ?? 'Could not save';
+  }
+}
+
 export async function racingGetAdminContext(
   competitionId: string
 ): Promise<RacingAdminContext> {

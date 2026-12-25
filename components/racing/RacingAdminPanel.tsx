@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
+import { RacingCoursesEditor } from '@/components/racing/RacingCoursesEditor';
 import {
   racingAdminBroadcastPush,
   racingDeleteCompetition,
@@ -681,6 +682,8 @@ export function RacingAdminPanel({
           <Text style={styles.shareInviteBtnText}>Share</Text>
         </Pressable>
       </View>
+
+      {canManage ? <RacingCoursesEditor competitionId={competitionId} /> : null}
 
       {loadingAdmin ? (
         <ActivityIndicator color={theme.colors.accent} style={{ marginTop: 8 }} />
