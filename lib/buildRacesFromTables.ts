@@ -99,6 +99,28 @@ function buildRace(race: RaceRow, horses: HorseRow[]): Race {
   };
 }
 
+/** Supabase returns at most 1000 rows per request, so runners are fetched in batches of races. */
+const RACES_PER_HORSE_QUERY = 20;
+
+async function fetchHorsesForRaces(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  columns: string,
+  raceIds: string[]
+): Promise<{ data: HorseRow[]; error: { message?: string } | null }> {
+  const batches: string[][] = [];
+  for (let i = 0; i < raceIds.length; i += RACES_PER_HORSE_QUERY) {
+    batches.push(raceIds.slice(i, i + RACES_PER_HORSE_QUERY));
+  }
+  const results = await Promise.all(
+    batches.map((ids) => supabase.from('horses').select(columns).in('race_id', ids))
+  );
+  return {
+    data: results.flatMap((r) => (r.data ?? []) as HorseRow[]),
+    error: results.find((r) => r.error)?.error ?? null,
+  };
+}
+
 /**
  * Fetch races + horses for given race_day_ids and return a map race_day_id -> Race[].
  */
@@ -124,20 +146,21 @@ export async function buildRacesForRaceDays(
 
   const raceIds = races.map((r) => r.id);
   let horseSelect = 'race_id, api_horse_id, name, jockey, odds_decimal, number, sp, position, result_code, pos_points, sp_points';
-  let { data: horseRows, error: horsesError } = await supabase
-    .from('horses')
-    .select(horseSelect)
-    .in('race_id', raceIds);
+  let { data: horseRows, error: horsesError } = await fetchHorsesForRaces(
+    supabase,
+    horseSelect,
+    raceIds
+  );
 
   if (horsesError && /result_code|pos_points|sp_points|does not exist/i.test(String(horsesError.message || horsesError))) {
     horseSelect = 'race_id, api_horse_id, name, odds_decimal, number, sp, position';
-    const fallback = await supabase.from('horses').select(horseSelect).in('race_id', raceIds);
+    const fallback = await fetchHorsesForRaces(supabase, horseSelect, raceIds);
     horseRows = fallback.data;
     horsesError = fallback.error;
   }
   if (horsesError && /position|does not exist/i.test(String(horsesError.message || horsesError))) {
     horseSelect = 'race_id, api_horse_id, name, odds_decimal, number, sp';
-    const fallback2 = await supabase.from('horses').select(horseSelect).in('race_id', raceIds);
+    const fallback2 = await fetchHorsesForRaces(supabase, horseSelect, raceIds);
     horseRows = fallback2.data;
     horsesError = fallback2.error;
   }
@@ -149,7 +172,7 @@ export async function buildRacesForRaceDays(
     return empty;
   }
 
-  const horses = (horseRows ?? []) as HorseRow[];
+  const horses = horseRows;
   const horsesByRace = new Map<string, HorseRow[]>();
   for (const h of horses) {
     const list = horsesByRace.get(h.race_id) ?? [];

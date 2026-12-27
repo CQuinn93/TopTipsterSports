@@ -253,6 +253,24 @@ export type KioskDisplayBoard = {
   race_days: KioskRaceDayBoard[];
 };
 
+/** The board has one row per meeting; combine same-date meetings into one numbered day. */
+function mergeKioskRaceDays(rows: KioskRaceDayBoard[]): KioskRaceDayBoard[] {
+  const byDate = new Map<string, KioskRaceDayBoard>();
+  for (const row of rows) {
+    const day = byDate.get(row.race_date);
+    byDate.set(row.race_date, day ? { ...day, races: [...day.races, ...row.races] } : row);
+  }
+  return [...byDate.values()]
+    .sort((a, b) => a.race_date.localeCompare(b.race_date))
+    .map((day, i) => ({
+      ...day,
+      day_label: `Day ${i + 1}`,
+      races: [...day.races].sort((a, b) =>
+        (a.scheduled_time_utc ?? '').localeCompare(b.scheduled_time_utc ?? '')
+      ),
+    }));
+}
+
 export async function kioskGetDisplayBoard(
   competitionId: string,
   sport: KioskSport
@@ -307,7 +325,7 @@ export async function kioskGetDisplayBoard(
         }
       : null,
     goalscorers: Array.isArray(raw.goalscorers) ? raw.goalscorers : [],
-    race_days: Array.isArray(raw.race_days) ? raw.race_days : [],
+    race_days: Array.isArray(raw.race_days) ? mergeKioskRaceDays(raw.race_days) : [],
   };
 }
 

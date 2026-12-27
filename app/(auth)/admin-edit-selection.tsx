@@ -151,6 +151,7 @@ export default function AdminEditSelectionScreen() {
             <Text style={styles.raceName}>{race.name}</Text>
             <Text style={styles.raceTime}>
               {new Date(race.scheduledTimeUtc).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+              {race.course ? ` · ${race.course}` : ''}
             </Text>
             {(race.runners ?? []).map((r) => (
               <TouchableOpacity

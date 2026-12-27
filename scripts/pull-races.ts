@@ -9,7 +9,7 @@
  *
  * Flow:
  * 1) DB: Find competitions where tomorrow is in [festival_start_date, festival_end_date]; get their course(s).
- * 2) DB: Check race_days for target date – if every course already has a meeting for that day, exit (no API calls).
+ * 2) DB: Link competitions to race_days already loaded for target date, then – if every course already has a meeting for that day, exit (no API calls).
  * 3) API: One call GET /racecards?date=tomorrow; filter by courses that still need data.
  * 4) API: One call per race GET /race/{id} for runner details (with delay).
  * 5) DB: Upsert race_days, insert races, insert horses, upsert competition_race_days, set app_config.
@@ -180,6 +180,26 @@ async function sendReportEmail(report: PullRacesReport): Promise<void> {
   }
 }
 
+/** Link each competition to every race day (for the target date) at one of its courses. */
+async function linkCompetitionsToRaceDays(
+  supabase: SupabaseClient,
+  competitions: { competition_id: string; course: string }[],
+  raceDays: { id: string; course: string }[]
+): Promise<void> {
+  const links = new Map<string, { competition_id: string; race_day_id: string }>();
+  for (const c of competitions) {
+    for (const day of raceDays) {
+      if (!courseMatches(day.course, c.course)) continue;
+      links.set(`${c.competition_id}:${day.id}`, { competition_id: c.competition_id, race_day_id: day.id });
+    }
+  }
+  if (links.size === 0) return;
+  const { error } = await supabase
+    .from('competition_race_days')
+    .upsert([...links.values()], { onConflict: 'competition_id,race_day_id' });
+  if (error) console.error('competition_race_days upsert', error);
+}
+
 async function main() {
   // Debug: log env presence (never log secret values)
   console.log('[pull-races] Env check:', {
@@ -203,7 +223,7 @@ async function main() {
   const targetDate = getTargetDate();
   console.log('[pull-races] Target date:', targetDate);
 
-  // 1) DB: Competitions where target date is in [festival_start_date, festival_end_date]; get their course (one per competition)
+  // 1) DB: Competitions where target date is in [festival_start_date, festival_end_date]; get their course(s)
   const { data: comps } = await supabase
     .from('competitions')
     .select('id')
@@ -246,10 +266,13 @@ async function main() {
   // 2) DB: Check which courses already have a race_day for target date (same matching as API filter)
   const { data: existingRaceDays } = await supabase
     .from('race_days')
-    .select('course')
+    .select('id, course, first_race_utc')
     .eq('race_date', targetDate);
 
-  const existingList = (existingRaceDays ?? []) as { course: string }[];
+  const existingList = (existingRaceDays ?? []) as { id: string; course: string; first_race_utc: string | null }[];
+  // A course may already be loaded for another competition; link it here because it won't be fetched below.
+  await linkCompetitionsToRaceDays(supabase, activeCompetitions, existingList);
+
   const hasDataForCourse = (compCourse: string): boolean =>
     existingList.some((r) => courseMatches(r.course ?? '', compCourse));
 
@@ -283,20 +306,22 @@ async function main() {
   }
 
   // Filter to races we care about (only courses that still need data)
-  const allFiltered: { course: string; card: RacecardItem }[] = [];
+  // Whole meetings only: a part-loaded meeting would count as "already have data" and never be completed.
+  const toFetch: { course: string; card: RacecardItem }[] = [];
+  const skippedCourses: string[] = [];
   for (const course of coursesToFetch) {
-    for (const card of racecards) {
-      if (courseMatches(card.course, course)) {
-        // Store catalog/competition course name (e.g. Yarmouth) not API alias (Great Yarmouth).
-        allFiltered.push({ course: displayRacingCourseName(course) || course, card });
-      }
+    const cards = racecards.filter((card) => courseMatches(card.course, course));
+    if (toFetch.length + cards.length > MAX_RACE_DETAIL_CALLS) {
+      skippedCourses.push(course);
+      continue;
     }
+    // Store catalog/competition course name (e.g. Yarmouth) not API alias (Great Yarmouth).
+    for (const card of cards) toFetch.push({ course: displayRacingCourseName(course) || course, card });
   }
 
   // Cap so we never exceed 50 API calls per run (1 racecards already used; rest are race details)
-  const toFetch = allFiltered.slice(0, MAX_RACE_DETAIL_CALLS);
-  if (allFiltered.length > MAX_RACE_DETAIL_CALLS) {
-    console.warn(`  Capping at ${MAX_RACE_DETAIL_CALLS} race-detail calls (${allFiltered.length} races matched). Remaining races will be skipped this run.`);
+  if (skippedCourses.length > 0) {
+    console.warn(`  Capping at ${MAX_RACE_DETAIL_CALLS} race-detail calls. Skipped this run: ${skippedCourses.join(', ')}`);
   }
 
   // 3) Collect data: by course -> { racesForDb, firstRaceUtc }
@@ -535,20 +560,20 @@ async function main() {
     else console.log(`  Inserted ${favHorsesToInsert.length} FAV row(s) (one per race)`);
   }
 
-  const competitionRaceDaysToUpsert = activeCompetitions
-    .filter((c) => courseToRaceDayId.has(displayRacingCourseName(c.course) || c.course))
-    .map((c) => ({
-      competition_id: c.competition_id,
-      race_day_id: courseToRaceDayId.get(displayRacingCourseName(c.course) || c.course)!,
-    }));
-
-  if (competitionRaceDaysToUpsert.length > 0) {
-    await supabase.from('competition_race_days').upsert(competitionRaceDaysToUpsert, { onConflict: 'competition_id,race_day_id' });
-  }
+  await linkCompetitionsToRaceDays(
+    supabase,
+    activeCompetitions,
+    upsertedRaceDays as { id: string; course: string }[]
+  );
 
   // Set app_config: 50 min before first race (for selections bulk refresh)
-  const allFirstRaceUtc = [...byCourse.values()].map((d) => d.firstRaceUtc).filter(Boolean);
-  const earliestFirst = allFirstRaceUtc.length ? allFirstRaceUtc.reduce((a, b) => (a < b ? a : b)) : null;
+  const allFirstRaceUtc = [
+    ...[...byCourse.values()].map((d) => d.firstRaceUtc),
+    ...existingList.map((d) => d.first_race_utc),
+  ].filter((utc): utc is string => !!utc);
+  const earliestFirst = allFirstRaceUtc.length
+    ? allFirstRaceUtc.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b))
+    : null;
   if (earliestFirst) {
     const refreshAt = new Date(new Date(earliestFirst).getTime() - 50 * 60 * 1000).toISOString();
     const { error } = await supabase.from('app_config').upsert(
@@ -576,7 +601,7 @@ async function main() {
   await sendReportEmail({
     targetDate,
     status: 'success',
-    message: `Added ${upsertedRaceDays.length} race day(s), ${totalRaces} races, ${horsesToInsert.length} horses.`,
+    message: `Added ${upsertedRaceDays.length} race day(s), ${totalRaces} races, ${horsesToInsert.length} horses.${skippedCourses.length ? ` NOT loaded (API call limit): ${skippedCourses.join(', ')}.` : ''}`,
     apiCallsMade,
     coursesAdded: raceDaysToUpsert.map((r) => r.course),
     racesAdded,
