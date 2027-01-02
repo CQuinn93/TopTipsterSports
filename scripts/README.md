@@ -1,5 +1,7 @@
 # Scripts for Cheltenham Top Tipster
 
+**Current racing sync** is three Supabase Edge Functions (The Racing API for tomorrow’s cards, RapidAPI only for ID mapping and results). Setup: [docs/racing-sync-cron.md](../docs/racing-sync-cron.md). The Node scripts below are the previous RapidAPI-only path.
+
 These scripts use [RapidAPI Horse Racing](https://rapidapi.com/ortegalex/api/horse-racing) (`horse-racing.p.rapidapi.com`). **50 requests/day** and **10 per minute** on free tier. Racecards are well released by 5pm; we pull at **5pm and 6pm UK time** (second run is backup). Competitions for the following day must be created before 8pm UK. Cron is in UTC: 17:00, 18:00 = 5pm/6pm GMT; in BST = 6pm/7pm UK.
 
 ### Request count per day (example)
